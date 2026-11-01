@@ -2,6 +2,24 @@
 // Identical logic to PHP/Flask versions — only the endpoint stays the same shape.
 
 document.addEventListener('DOMContentLoaded', () => {
+    // ---- Dark mode toggle (theme is applied early by views/_theme.ejs) ----
+    const toggle = document.getElementById('themeToggle');
+    if (toggle) {
+        const root = document.documentElement;
+        const paint = () => {
+            const dark = root.getAttribute('data-theme') === 'dark';
+            toggle.textContent = dark ? '☀️' : '🌙';
+            toggle.setAttribute('aria-pressed', String(dark));
+        };
+        paint();
+        toggle.addEventListener('click', () => {
+            const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+            root.setAttribute('data-theme', next);
+            try { localStorage.setItem('theme', next); } catch (e) {}
+            paint();
+        });
+    }
+
     const checkboxes = document.querySelectorAll('.topic-checkbox');
 
     checkboxes.forEach(box => {

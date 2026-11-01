@@ -220,6 +220,26 @@ app.get("/dashboard", loginRequired, ah(async (req, res) => {
 }));
 
 // ---------------------------------------------------------------
+// Streak leaderboard — top 10 by distinct days studied in the last 14 days
+// (ties broken by total minutes). Joins study_streak, which already holds
+// one row per user per day, so COUNT(*) per user = days active.
+// ---------------------------------------------------------------
+app.get("/leaderboard", loginRequired, ah(async (req, res) => {
+  const [leaders] = await pool.query(
+    `SELECT u.id, u.name, u.department,
+            COUNT(*) AS days,
+            COALESCE(SUM(s.minutes_studied), 0) AS minutes
+     FROM study_streak s
+     JOIN users u ON u.id = s.user_id
+     WHERE s.study_date >= DATE_SUB(CURDATE(), INTERVAL 13 DAY)
+     GROUP BY u.id, u.name, u.department
+     ORDER BY days DESC, minutes DESC
+     LIMIT 10`
+  );
+  res.render("leaderboard", { leaders });
+}));
+
+// ---------------------------------------------------------------
 // Resources — browse & filter
 // ---------------------------------------------------------------
 app.get("/resources", loginRequired, ah(async (req, res) => {

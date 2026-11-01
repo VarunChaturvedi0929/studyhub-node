@@ -19,6 +19,9 @@
     --text-muted: #6c6884;
     --paper: #fbf9f5;
     --card-bg: #ffffff;
+    --nav-bg: rgba(255, 255, 255, 0.9);
+    --input-bg: #ffffff;
+    --th-bg: #1c1a2b;
     --border: #e9e3f5;
     --danger: #ef4565;
     --success: #17b897;
@@ -84,7 +87,7 @@ select:focus-visible, .topic-checkbox:focus-visible {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    background: rgba(255, 255, 255, 0.9);
+    background: var(--nav-bg);
     backdrop-filter: blur(10px);
     padding: 14px 32px;
     box-shadow: var(--shadow-sm);
@@ -237,7 +240,8 @@ input, select {
     border-radius: 9px;
     font-size: 0.95rem;
     font-family: inherit;
-    background: #fff;
+    background: var(--input-bg);
+    color: var(--ink);
     transition: border-color 0.2s var(--ease), box-shadow 0.2s var(--ease);
 }
 
@@ -332,7 +336,7 @@ th, td {
 }
 
 th {
-    background: var(--ink);
+    background: var(--th-bg);
     color: #fff;
     font-family: 'Space Grotesk', sans-serif;
     font-weight: 600;
@@ -516,3 +520,58 @@ tbody tr:hover { background: var(--primary-light); }
 .hero .btn, .hero .btn-outline {
     animation: riseIn 0.6s var(--bounce) 0.18s both;
 }
+
+
+/* =========================================================
+   Dark mode — same layout, different palette. Activated by
+   data-theme="dark" on <html> (set from localStorage in
+   views/_theme.ejs before first paint, so there's no flash).
+   ========================================================= */
+:root[data-theme="dark"] {
+    color-scheme: dark;
+    --primary: #8466fa;
+    --primary-dark: #6c4bf4;
+    --primary-light: #2b2452;
+    --ink: #f2f0fb;
+    --text-muted: #a9a4c4;
+    --paper: #14121f;
+    --card-bg: #1d1a2e;
+    --nav-bg: rgba(29, 26, 46, 0.88);
+    --input-bg: #14121f;
+    --th-bg: #2c2850;
+    --border: #34304f;
+    --coral-light: #3a1c27;
+    --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.4);
+    --shadow-md: 0 10px 26px rgba(0, 0, 0, 0.45);
+    --shadow-lift: 0 16px 36px rgba(0, 0, 0, 0.55);
+}
+:root[data-theme="dark"] .error { color: #ff9db0; }
+:root[data-theme="dark"] .success { color: #5be3c2; background: #12332c; }
+:root[data-theme="dark"] input:hover,
+:root[data-theme="dark"] select:hover { border-color: #4a4570; }
+:root[data-theme="dark"] .btn-outline:hover { color: #fff; }
+
+/* the 🌙 / ☀️ switch in the navbar */
+.theme-toggle {
+    background: transparent;
+    color: var(--ink);
+    border: 1.5px solid var(--border);
+    box-shadow: none;
+    padding: 5px 10px;
+    margin-left: 18px;
+    font-size: 1rem;
+    line-height: 1;
+    border-radius: 999px;
+    vertical-align: middle;
+}
+.theme-toggle:hover {
+    background: var(--primary-light);
+    box-shadow: none;
+    transform: rotate(-12deg) scale(1.1);
+}
+
+/* ===== Leaderboard ===== */
+.lb-sub { color: var(--text-muted); margin: -4px 0 18px; font-size: 0.92rem; }
+.lb-rank { font-family: 'Space Grotesk', sans-serif; font-weight: 700; width: 64px; }
+tr.lb-me { background: var(--primary-light); font-weight: 600; }
+.lb-days { color: var(--accent); font-weight: 700; }
