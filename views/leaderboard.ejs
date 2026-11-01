@@ -1,0 +1,28 @@
+<%- include('_header') %>
+
+<h2>🏆 Streak Leaderboard</h2>
+<p class="lb-sub">Top students by days studied in the last 14 days. Tick off topics in your Study Tracker to climb.</p>
+
+<div class="card">
+<table>
+    <thead>
+        <tr><th>Rank</th><th>Student</th><th>Dept</th><th>Days active</th><th>Minutes</th></tr>
+    </thead>
+    <tbody>
+        <% if (leaders.length === 0) { %>
+        <tr><td colspan="5">No activity yet — be the first on the board! Check off a topic in the Study Tracker.</td></tr>
+        <% } %>
+        <% leaders.forEach((l, i) => { %>
+        <tr class="<%= l.id === session.userId ? 'lb-me' : '' %>">
+            <td class="lb-rank"><%= ['🥇','🥈','🥉'][i] || (i + 1) %></td>
+            <td><%= l.name %><%= l.id === session.userId ? ' (you)' : '' %></td>
+            <td><%= l.department %></td>
+            <td class="lb-days"><%= l.days %> / 14</td>
+            <td><%= l.minutes %></td>
+        </tr>
+        <% }) %>
+    </tbody>
+</table>
+</div>
+
+<%- include('_footer') %>

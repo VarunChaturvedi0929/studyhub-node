@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>StudyHub</title>
 <link rel="stylesheet" href="/css/style.css">
+<%- include('_theme') %>
 </head>
 <body>
 <nav class="navbar">
@@ -14,10 +15,12 @@
         <a href="/resources">Resources</a>
         <a href="/upload">Upload</a>
         <a href="/progress">Study Tracker</a>
+        <a href="/leaderboard">Leaderboard</a>
         <% if (session.role === 'admin') { %>
             <a href="/admin">Admin Panel</a>
         <% } %>
         <a href="/logout">Logout</a>
+        <button type="button" class="theme-toggle" id="themeToggle" aria-label="Toggle dark mode" aria-pressed="false">🌙</button>
     </div>
 </nav>
 <main class="container">
