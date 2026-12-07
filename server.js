@@ -434,4 +434,22 @@ process.on("uncaughtException", (err) => {
   console.error("Uncaught exception:", err);
 });
 
+// ---------------------------------------------------------------
+// One-time auto migration: adds resources.file_data (LONGBLOB) if missing,
+// so no manual SQL is needed. Old rows (their PDFs were already lost on
+// Render's disk) are removed the first time the column is added.
+// ---------------------------------------------------------------
+(async () => {
+  try {
+    const [cols] = await pool.query("SHOW COLUMNS FROM resources LIKE 'file_data'");
+    if (cols.length === 0) {
+      await pool.query("ALTER TABLE resources ADD COLUMN file_data LONGBLOB");
+      await pool.query("DELETE FROM resources");
+      console.log("Migration done: added resources.file_data");
+    }
+  } catch (e) {
+    console.error("Migration check failed:", e);
+  }
+})();
+
 app.listen(PORT, () => console.log(`StudyHub running on http://localhost:${PORT}`));
