@@ -22,16 +22,23 @@
  * 1", server restarts, works for a bit, crashes again). Wrapping every
  * async handler in `ah()` forwards any error to Express's error-handling
  * middleware instead of letting it escape and kill the whole server.
+ *
+ * WHY store PDFs inside MySQL (LONGBLOB) instead of local disk?
+ * Render's free plan has an EPHEMERAL filesystem: every restart/redeploy
+ * wipes the uploads/ folder, so saved PDFs vanished and downloads gave
+ * "Cannot GET /uploads/...". The MySQL database (Aiven) is persistent, so
+ * we save the PDF bytes in resources.file_data and serve them through the
+ * /file/:id route. No third-party service needed.
  */
 
 require("dotenv").config();
+
 const express = require("express");
 const session = require("express-session");
 const mysql = require("mysql2/promise");
 const bcrypt = require("bcrypt");
 const multer = require("multer");
 const path = require("path");
-const fs = require("fs");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -60,6 +67,7 @@ const pool = mysql.createPool({
 // ---------------------------------------------------------------
 app.set("view engine", "ejs");
 app.set("views", path.join(__dirname, "views"));
+
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
 app.use(express.static(path.join(__dirname, "public")));
@@ -72,11 +80,6 @@ app.use(
     cookie: { maxAge: 1000 * 60 * 60 * 24 }, // 1 day
   })
 );
-
-app.use("/uploads", (req, res, next) => {
-  if (!req.session.userId) return res.redirect("/login");
-  next();
-}, express.static(path.join(__dirname, "uploads")));
 
 app.use((req, res, next) => {
   res.locals.session = req.session;
@@ -98,15 +101,11 @@ function adminRequired(req, res, next) {
 }
 
 // ---------------------------------------------------------------
-// File upload config (multer)
+// File upload config (multer, kept in memory)
+// The PDF is held in RAM as a Buffer (req.file.buffer) and then saved
+// straight into MySQL, so nothing is written to Render's disk.
 // ---------------------------------------------------------------
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, path.join(__dirname, "uploads")),
-  filename: (req, file, cb) => {
-    const safeName = file.originalname.replace(/[^A-Za-z0-9_.-]/g, "_");
-    cb(null, `${Date.now()}_${safeName}`);
-  },
-});
+const storage = multer.memoryStorage();
 
 const upload = multer({
   storage,
@@ -126,22 +125,18 @@ app.get("/register", (req, res) => res.render("register", { error: null }));
 
 app.post("/register", ah(async (req, res) => {
   const { name, email, password, department, semester } = req.body;
-
   if (!name || !email || !password) {
     return res.render("register", { error: "All fields are required." });
   }
-
   const [existing] = await pool.query("SELECT id FROM users WHERE email = ?", [email]);
   if (existing.length > 0) {
     return res.render("register", { error: "Email already registered." });
   }
-
   const hashed = await bcrypt.hash(password, 10);
   await pool.query(
     "INSERT INTO users (name, email, password, department, semester) VALUES (?,?,?,?,?)",
     [name, email, hashed, department, semester]
   );
-
   res.redirect("/login?registered=1");
 }));
 
@@ -151,23 +146,18 @@ app.get("/login", (req, res) =>
 
 app.post("/login", ah(async (req, res) => {
   const { email, password } = req.body;
-
   const [rows] = await pool.query(
     "SELECT id, name, password, role FROM users WHERE email = ?",
     [email]
   );
-
   if (rows.length === 0) {
     return res.render("login", { error: "No account found with that email.", registered: null });
   }
-
   const user = rows[0];
   const match = await bcrypt.compare(password, user.password);
-
   if (!match) {
     return res.render("login", { error: "Incorrect password.", registered: null });
   }
-
   req.session.userId = user.id;
   req.session.name = user.name;
   req.session.role = user.role;
@@ -245,7 +235,7 @@ app.get("/leaderboard", loginRequired, ah(async (req, res) => {
 app.get("/resources", loginRequired, ah(async (req, res) => {
   const { department = "", type = "", semester = "", search = "" } = req.query;
 
-  let sql = `SELECT r.*, u.name as uploader FROM resources r
+  let sql = `SELECT r.id, r.title, r.type, r.department, r.subject, r.semester, r.year, r.status, r.created_at, r.uploaded_by, u.name as uploader FROM resources r
              JOIN users u ON r.uploaded_by = u.id
              WHERE r.status = 'approved'`;
   const params = [];
@@ -260,7 +250,6 @@ app.get("/resources", loginRequired, ah(async (req, res) => {
   sql += " ORDER BY r.created_at DESC";
 
   const [resources] = await pool.query(sql, params);
-
   res.render("resources", { resources, department, type, semester, search });
 }));
 
@@ -282,10 +271,12 @@ app.post("/upload", loginRequired, (req, res, next) => {
 
     const { title, type, department, subject, semester, year } = req.body;
 
+    // file_path keeps the original file name (for display only);
+    // the actual PDF bytes go into file_data.
     pool.query(
-      `INSERT INTO resources (title, type, department, subject, semester, year, file_path, uploaded_by)
-       VALUES (?,?,?,?,?,?,?,?)`,
-      [title, type, department, subject, semester, year, req.file.filename, req.session.userId]
+      `INSERT INTO resources (title, type, department, subject, semester, year, file_path, file_data, uploaded_by)
+       VALUES (?,?,?,?,?,?,?,?,?)`,
+      [title, type, department, subject, semester, year, req.file.originalname, req.file.buffer, req.session.userId]
     )
       .then(() => {
         res.render("upload", {
@@ -298,11 +289,36 @@ app.post("/upload", loginRequired, (req, res, next) => {
 });
 
 // ---------------------------------------------------------------
+// Serve a PDF from the database: /file/:id
+// Approved files: any logged-in user. Pending files: admin or uploader only.
+// ---------------------------------------------------------------
+app.get("/file/:id", loginRequired, ah(async (req, res) => {
+  const [rows] = await pool.query(
+    "SELECT file_path, file_data, status, uploaded_by FROM resources WHERE id = ?",
+    [req.params.id]
+  );
+  if (rows.length === 0 || !rows[0].file_data) {
+    return res.status(404).send("File not found.");
+  }
+  const f = rows[0];
+  const allowed =
+    f.status === "approved" ||
+    req.session.role === "admin" ||
+    f.uploaded_by === req.session.userId;
+  if (!allowed) return res.status(403).send("Not allowed.");
+
+  const name = (f.file_path || "file.pdf").replace(/[^A-Za-z0-9_.-]/g, "_");
+  res.setHeader("Content-Type", "application/pdf");
+  res.setHeader("Content-Disposition", `inline; filename="${name}"`);
+  res.send(f.file_data);
+}));
+
+// ---------------------------------------------------------------
 // Admin panel
 // ---------------------------------------------------------------
 app.get("/admin", adminRequired, ah(async (req, res) => {
   const [pending] = await pool.query(
-    `SELECT r.*, u.name as uploader FROM resources r
+    `SELECT r.id, r.title, r.type, r.department, r.subject, r.semester, r.year, r.status, r.created_at, r.uploaded_by, u.name as uploader FROM resources r
      JOIN users u ON r.uploaded_by = u.id
      WHERE r.status = 'pending' ORDER BY r.created_at ASC`
   );
@@ -315,14 +331,9 @@ app.get("/admin/action", adminRequired, ah(async (req, res) => {
   if (action === "approve") {
     await pool.query("UPDATE resources SET status = 'approved' WHERE id = ?", [id]);
   } else if (action === "reject") {
-    const [rows] = await pool.query("SELECT file_path FROM resources WHERE id = ?", [id]);
-    if (rows.length > 0) {
-      const filePath = path.join(__dirname, "uploads", rows[0].file_path);
-      if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
-    }
+    // The PDF lives in the database row itself, so deleting the row deletes the file.
     await pool.query("DELETE FROM resources WHERE id = ?", [id]);
   }
-
   res.redirect("/admin");
 }));
 
@@ -382,7 +393,6 @@ app.post("/toggle_topic", loginRequired, ah(async (req, res) => {
     "SELECT is_completed FROM study_progress WHERE id = ? AND user_id = ?",
     [id, userId]
   );
-
   if (rows.length === 0) {
     return res.status(404).json({ success: false, message: "Topic not found" });
   }
