@@ -18,7 +18,7 @@
             <td><%= r.department %></td>
             <td><%= r.semester %></td>
             <td><%= r.uploader %></td>
-            <td><a href="/uploads/<%= r.file_path %>" target="_blank">View PDF</a></td>
+            <td><a href="/file/<%= r.id %>" target="_blank">View PDF</a></td>
             <td>
                 <a href="/admin/action?action=approve&id=<%= r.id %>" class="btn" style="background:var(--success);">Approve</a>
                 <a href="/admin/action?action=reject&id=<%= r.id %>" class="btn" style="background:var(--danger);"
