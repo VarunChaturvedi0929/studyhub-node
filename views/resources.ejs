@@ -42,7 +42,7 @@
             <td><%= r.semester %></td>
             <td><%= r.year %></td>
             <td><%= r.uploader %></td>
-            <td><a href="/uploads/<%= r.file_path %>" target="_blank" class="btn btn-outline">Download</a></td>
+            <td><a href="/file/<%= r.id %>" target="_blank" class="btn btn-outline">Download</a></td>
         </tr>
         <% }) %>
     </tbody>
