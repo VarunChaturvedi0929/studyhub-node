@@ -189,8 +189,7 @@ app.get("/dashboard", loginRequired, ah(async (req, res) => {
   const user = userRows[0];
 
   const [[{ total: resourceCount }]] = await pool.query(
-    "SELECT COUNT(*) as total FROM resources WHERE department = ? AND status = 'approved'",
-    [user.department]
+    "SELECT COUNT(*) as total FROM resources WHERE status = 'approved'"
   );
 
   const [[progress]] = await pool.query(
